@@ -73,14 +73,43 @@ fn scp_calls_wait_for_completion_and_return_bytes_and_cleanup_through_the_door()
     assert_eq!(copied.bytes, 1234);
     assert_eq!(copied.to, "/tmp/agent file.txt");
     assert_eq!(copied.cleanup, TRANSFER_CLEANUP);
-    assert!(
-        app.tabs
-            .iter()
-            .any(|tab| tab.uid == copied.tab && tab.agent.is_some())
-    );
+    assert!(app.tabs.iter().all(|tab| tab.uid != copied.tab));
     assert!(refused.contains("no saved host"));
     assert!(refused.contains(TRANSFER_CLEANUP));
     assert!(app.transfers.is_empty());
+}
+
+#[test]
+fn only_successful_agent_uploads_close_their_own_tab() {
+    let mut app = NativeApp::new(Some(fixture_vault("scp-close", true)));
+    app.settings.automation = true;
+    let mut request = request();
+    request.host = app.vault.as_ref().unwrap().hosts()[0].id;
+    for (upload, recursive, success) in [
+        (false, false, true),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        request.upload = upload;
+        request.recursive = recursive;
+        let transfer = app.prepare_transfer(&request).unwrap();
+        let uid = transfer.tab;
+        let index = app.active;
+        let files = &mut app.tabs[index].sftp.as_mut().unwrap().tab;
+        files.start = None;
+        files.cwd = Some("/tmp".into());
+        app.transfers.push(transfer);
+        app.move_transfers();
+        app.tabs[index].sftp.as_mut().unwrap().tab.transfers[0].state = if success {
+            TransferState::Done("/tmp/copied".into())
+        } else {
+            TransferState::Failed("Connection lost".into())
+        };
+        app.active = 0;
+        app.move_transfers();
+        assert_eq!(app.active, 0);
+        assert_eq!(app.tabs.iter().any(|t| t.uid == uid), !(upload && success));
+    }
 }
 
 fn request() -> TransferRequest {

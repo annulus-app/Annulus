@@ -247,6 +247,22 @@ impl NativeApp {
                             }
                         };
                     }
+                    if result.is_ok()
+                        && matches!(
+                            transfer.recipe,
+                            Recipe::Upload { .. } | Recipe::UploadTree { .. }
+                        )
+                        && let Some(index) =
+                            self.tabs.iter().position(|tab| tab.uid == transfer.tab)
+                        && self.tabs[index].sftp.as_ref().is_some_and(|view| {
+                            view.tab
+                                .transfers
+                                .iter()
+                                .all(|copy| !matches!(copy.state, TransferState::Running))
+                        })
+                    {
+                        self.close_tab(index);
+                    }
                     transfer.answer(result);
                 }
             }

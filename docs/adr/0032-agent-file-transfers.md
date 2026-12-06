@@ -22,8 +22,8 @@ clean up their temporary files safely.
    No shell expands wildcards or `~`. Directory copies skip links.
 3. Each call opens a visible AI file tab. The normal *Approve commands* setting also holds
    file copies until the user approves their exact paths and flags. Deny fails the call.
-   Stop, lock and turning agent access off cancel queued and running copies. The tab keeps
-   the transfer result, and its Cancel button can stop a running copy.
+   Stop, lock and turning agent access off cancel queued and running copies. The tab's Cancel button can stop a running copy. Successful agent uploads close their
+   tab when no other copy is running there. Downloads and failed copies stay visible.
 4. Copies refuse an existing target unless the caller passes `--overwrite`. With that flag,
    directory copies merge their contents and replace files of the same name. A completed
    copy returns its real destination and byte count. A failure returns an error, not a

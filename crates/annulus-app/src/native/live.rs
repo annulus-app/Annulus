@@ -8,6 +8,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use annulus_config::settings::TerminalLayout;
 use annulus_config::tokens::space;
 use annulus_platform::window::Waker;
 use annulus_session::{Program, Session, SessionEvent};
@@ -970,11 +971,11 @@ impl LiveTerminal {
         &mut self,
         ui: &mut Ui<'_>,
         rect: Rect,
-        (font, palette): (Font, &Palette),
+        (font, palette, layout): (Font, &Palette, TerminalLayout),
         waker: Option<&Waker>,
         id: Id,
     ) {
-        let inner = rect.inset(space::L, space::M);
+        let inner = terminal::viewport(rect, layout);
         let grid = terminal::grid_size(ui, inner, font);
         #[cfg(test)]
         let held = self.held;
@@ -1038,7 +1039,7 @@ impl LiveTerminal {
         }
         if let Some(session) = &self.session {
             let screen = session.screen();
-            terminal::draw(ui, inner, &screen, font, response.focused);
+            terminal::draw(ui, inner, &screen, font, response.focused, layout.cursor);
             if let Some(find) = &mut self.find
                 && let Some(search) = &mut find.search
             {
@@ -1760,7 +1761,7 @@ mod tests {
             live.draw(
                 &mut ui,
                 Rect::new(0.0, 0.0, 800.0, 400.0),
-                (Font::mono(13.0), &palette),
+                (Font::mono(13.0), &palette, TerminalLayout::default()),
                 None,
                 id,
             );
@@ -1826,7 +1827,7 @@ mod tests {
         live.draw(
             &mut ui,
             Rect::new(0.0, 0.0, 800.0, 400.0),
-            (Font::mono(13.0), &palette),
+            (Font::mono(13.0), &palette, TerminalLayout::default()),
             None,
             Id::new("live-test"),
         );
@@ -2067,7 +2068,7 @@ mod tests {
             live.draw(
                 &mut ui,
                 Rect::new(x, 0.0, 500.0, 400.0),
-                (Font::mono(13.0), &palette),
+                (Font::mono(13.0), &palette, TerminalLayout::default()),
                 None,
                 Id::new(("pane", index)),
             );

@@ -3,7 +3,7 @@
 //! vault file; Shortcuts lists the app's shortcut table ([`super::shortcuts`]), searchable,
 //! and a click on a shortcut's keys records others for it (F-SET-004).
 
-use annulus_config::settings::{KeyBinding, Settings};
+use annulus_config::settings::{CursorShape, KeyBinding, Settings, TerminalLayout};
 use annulus_config::tokens::{ThemeMode, space};
 use annulus_session::profiles::Profile;
 use annulus_term::alacritty_terminal::vte::ansi::Rgb;
@@ -80,7 +80,7 @@ impl Page {
         match self {
             Page::Account => "Your own server keeps your vault in sync, end-to-end encrypted.",
             Page::Appearance => "How Annulus looks and moves on this device.",
-            Page::Terminal => "The colors programs draw with and the size of their text.",
+            Page::Terminal => "Colors, fonts, pane layout and scrollback.",
             Page::Security => "When the vault locks itself, and what else may use Annulus.",
             Page::Agents => "How local agents enter Annulus and run commands.",
             Page::Sessions => "How hosts connect, and what Annulus keeps of your sessions.",
@@ -567,7 +567,7 @@ fn terminal(
         ui,
         &mut card,
         false,
-        ("Font family", "Bundled defaults include Nerd symbols."),
+        ("Font family", "Installed monospace and private fonts."),
         280.0,
     );
     changed |= fonts.family(ui, control, settings, false);
@@ -578,16 +578,17 @@ fn terminal(
         shortcuts::ZOOM_RESET.keys()
     );
     let control = row(ui, &mut card, false, ("Text size", &how), 260.0);
-    let sizes: Vec<String> = (11..=20).map(|size| format!("{size} pt")).collect();
+    let sizes: Vec<String> = (8..=32).map(|size| format!("{size} pt")).collect();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 8 to 32.
-    let at = (settings.font_size.round() as usize).checked_sub(11);
+    let at = (settings.font_size.round() as usize).checked_sub(8);
     if let Some(chosen) = ui.select(Id::new("settings.font"), control, &sizes, at, "14 pt") {
         #[allow(clippy::cast_precision_loss)] // Small sizes.
-        let size = (chosen + 11) as f32;
+        let size = (chosen + 8) as f32;
         settings.font_size = size;
         changed = true;
     }
-    preview(ui, page, &shown, settings.font_size);
+    changed |= layout_settings(ui, page, &mut settings.terminal_layout);
+    preview(ui, page, &shown, settings);
     let mut history = self::card(ui, page, "History", 1);
     let control = row(
         ui,
@@ -616,23 +617,79 @@ fn terminal(
     changed
 }
 
+fn layout_settings(ui: &mut Ui<'_>, page: &mut Rect, layout: &mut TerminalLayout) -> bool {
+    let mut card = card(ui, page, "Pane layout", 3);
+    let mut changed = false;
+    let pixels = [0, 2, 4, 8, 12, 16, 20, 24, 32];
+    let labels = pixels.map(|px| format!("{px} px"));
+    for (first, title, hint, padding) in [
+        (
+            true,
+            "Horizontal padding",
+            "Space on the left and right.",
+            &mut layout.padding_x,
+        ),
+        (
+            false,
+            "Vertical padding",
+            "Space above and below the grid.",
+            &mut layout.padding_y,
+        ),
+    ] {
+        let control = row(ui, &mut card, first, (title, hint), 260.0);
+        let index = pixels.iter().position(|value| value == padding);
+        if let Some(index) = ui.select(
+            Id::new(title),
+            control,
+            &labels,
+            index,
+            &format!("{padding} px"),
+        ) {
+            *padding = pixels[index];
+            changed = true;
+        }
+    }
+    let control = row(
+        ui,
+        &mut card,
+        false,
+        ("Cursor shape", "Cursor in the focused terminal."),
+        260.0,
+    );
+    let shapes = [
+        CursorShape::Block,
+        CursorShape::Beam,
+        CursorShape::Underline,
+    ];
+    let labels = ["Block", "Beam", "Underline"].map(str::to_owned);
+    let index = shapes.iter().position(|shape| *shape == layout.cursor);
+    if let Some(index) = ui.select(Id::new("settings.cursor"), control, &labels, index, "Block") {
+        layout.cursor = shapes[index];
+        changed = true;
+    }
+    changed
+}
+
 /// What a terminal looks like in the colors called `theme` at `font_size`: a prompt, a
 /// listing and the sixteen colors.
-fn preview(ui: &mut Ui<'_>, page: &mut Rect, theme: &str, font_size: f32) {
+fn preview(ui: &mut Ui<'_>, page: &mut Rect, theme: &str, settings: &Settings) {
     let palette = super::colors::terminal_palette(theme);
     let rgb = |c: Rgb| Color::rgba(c.r, c.g, c.b, 255);
     ui.section_label(page.take_top(18.0), "Preview");
     page.take_top(space::S);
-    let shape = page.take_top(150.0);
+    let font = Font::mono(settings.font_size.clamp(8.0, 32.0));
+    let line_h = super::terminal::cell_size(ui, font).1;
+    let layout = settings.terminal_layout;
+    let shape = page.take_top((line_h * 3.0 + 28.0 + f32::from(layout.padding_y) * 2.0).max(150.0));
     page.take_top(space::XL);
     ui.gfx
         .shadow(shape, 12.0, 14.0, 4.0, ui.theme.shadow.alpha(0.6));
     ui.gfx.fill_rect(shape, 12.0, rgb(palette.background));
     ui.gfx.stroke_rect(shape, 12.0, 1.0, ui.theme.line);
-    let font = Font::mono(font_size.clamp(8.0, 20.0));
-    let line_h = ui.gfx.measure("M", font).height;
-    let mut y = shape.y + space::L;
-    let x = shape.x + space::L;
+    let inner = super::terminal::viewport(shape, layout);
+    ui.push_clip(inner);
+    let mut y = inner.y;
+    let x = inner.x;
     let lines: [&[(&str, Rgb)]; 3] = [
         &[
             ("ana@web-1", palette.ansi[2]),
@@ -661,15 +718,16 @@ fn preview(ui: &mut Ui<'_>, page: &mut Rect, theme: &str, font_size: f32) {
     // The sixteen colors as swatches along the bottom.
     let swatch = 16.0;
     let mut at = x;
-    let bottom = shape.b() - space::L - swatch;
+    let bottom = inner.b() - swatch;
     for color in palette.ansi {
         ui.gfx
             .fill_rect(Rect::new(at, bottom, swatch, swatch), 4.0, rgb(color));
         at += swatch + 4.0;
-        if at + swatch > shape.r() - space::L {
+        if at + swatch > inner.r() {
             break;
         }
     }
+    ui.pop_clip();
 }
 
 fn security(ui: &mut Ui<'_>, page: &mut Rect, settings: &mut Settings) -> bool {

@@ -1810,18 +1810,29 @@ impl NativeApp {
             }
             match view {
                 TermView::Replay(emulator) => {
-                    let inner = content.inset(space::L, space::M);
+                    let inner = terminal::viewport(content, self.settings.terminal_layout);
                     let (columns, rows) = terminal::grid_size(ui, inner, font);
                     emulator.resize(columns, rows);
                     emulator.set_palette(&palette);
                     let screen = emulator.screen();
-                    terminal::draw(ui, inner, &screen, font, true);
+                    terminal::draw(
+                        ui,
+                        inner,
+                        &screen,
+                        font,
+                        true,
+                        self.settings.terminal_layout.cursor,
+                    );
                 }
                 TermView::Live(panes) => {
                     let uid = tab.uid;
-                    panes.draw(ui, content, (font, &palette), self.waker.as_ref(), |pane| {
-                        Id::new(("terminal", uid, pane))
-                    });
+                    panes.draw(
+                        ui,
+                        content,
+                        (font, &palette, self.settings.terminal_layout),
+                        self.waker.as_ref(),
+                        |pane| Id::new(("terminal", uid, pane)),
+                    );
                     if let Some(title) = panes.title() {
                         title.clone_into(&mut tab.title);
                     }

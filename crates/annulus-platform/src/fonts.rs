@@ -26,6 +26,7 @@ struct Registry {
     revision: u64,
     data: Vec<Blob<u8>>,
     names: Vec<String>,
+    terminal_names: Vec<String>,
     custom_bytes: usize,
     system: Vec<Blob<u8>>,
 }
@@ -49,6 +50,7 @@ fn registry() -> &'static Mutex<Registry> {
             names: ["Fira Sans", "Fira Mono", DEFAULT_MONO]
                 .map(str::to_owned)
                 .to_vec(),
+            terminal_names: vec!["Fira Mono".into(), DEFAULT_MONO.into()],
             custom_bytes: 0,
             system: Vec::new(),
         })
@@ -83,6 +85,15 @@ pub fn families() -> Vec<String> {
         .clone()
 }
 
+/// Fixed-pitch installed families, bundled terminal faces and private imports.
+pub fn terminal_families() -> Vec<String> {
+    registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .terminal_names
+        .clone()
+}
+
 /// Discovers installed families. Call from a worker, never the drawing thread.
 pub fn discover() {
     static DISCOVERED: OnceLock<()> = OnceLock::new();
@@ -91,13 +102,41 @@ pub fn discover() {
             shared: true,
             system_fonts: true,
         });
-        let names: Vec<String> = collection.family_names().map(str::to_owned).collect();
+        let names: Vec<String> = collection
+            .family_names()
+            .filter(|name| valid_name(name))
+            .map(str::to_owned)
+            .collect();
+        let fixed = names
+            .iter()
+            .filter(|name| {
+                collection
+                    .family_by_name(name)
+                    .and_then(|family| {
+                        let face = family.fonts().first()?;
+                        let bytes = face.load(None)?;
+                        Some(
+                            swash::FontRef::from_index(bytes.as_ref(), face.index() as usize)?
+                                .metrics(&[])
+                                .is_monospace,
+                        )
+                    })
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
         let mut state = registry()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.terminal_names.extend(fixed);
         state
-            .names
-            .extend(names.into_iter().filter(|name| valid_name(name)));
+            .terminal_names
+            .sort_by_cached_key(|name| name.to_lowercase());
+        state
+            .terminal_names
+            .dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        state.terminal_names.retain(|name| name != SYMBOL_FAMILY);
+        state.names.extend(names);
         state.names.sort_by_cached_key(|name| name.to_lowercase());
         state.names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         state.names.retain(|name| name != SYMBOL_FAMILY);
@@ -218,6 +257,13 @@ fn register(bytes: Vec<u8>, names: &[String]) -> Result<(), String> {
     }
     state.custom_bytes += bytes.len();
     state.data.push(Blob::new(Arc::new(bytes)));
+    state.terminal_names.extend_from_slice(names);
+    state
+        .terminal_names
+        .sort_by_cached_key(|name| name.to_lowercase());
+    state
+        .terminal_names
+        .dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     state.names.extend_from_slice(names);
     state.names.sort_by_cached_key(|name| name.to_lowercase());
     state.names.dedup();
@@ -281,6 +327,28 @@ pub fn import(source: &Path, directory: &Path) -> Result<(PathBuf, Vec<String>),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_picker_includes_installed_fixed_pitch_faces() {
+        discover();
+        let installed = families();
+        let terminal = terminal_families();
+        #[cfg(windows)]
+        if std::env::var_os("WINDIR")
+            .is_some_and(|dir| PathBuf::from(dir).join("Fonts/consola.ttf").exists())
+        {
+            assert!(terminal.iter().any(|family| family == "Consolas"));
+        }
+        for name in ["Consolas", "Menlo", "DejaVu Sans Mono"] {
+            if installed.iter().any(|family| family == name) {
+                assert!(terminal.iter().any(|family| family == name), "{name}");
+            }
+        }
+        assert!(terminal.iter().any(|family| family == DEFAULT_MONO));
+        for name in ["Arial", "Segoe UI", "DejaVu Sans"] {
+            assert!(!terminal.iter().any(|family| family == name), "{name}");
+        }
+    }
 
     #[test]
     fn bundled_terminal_fonts_and_symbols_have_the_expected_families() {

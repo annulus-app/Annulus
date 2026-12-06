@@ -2,10 +2,19 @@
 //! ([ADR-0016](../../../../docs/adr/0016-alacritty-terminal-core.md)) as background runs,
 //! text runs of one color and weight each, and the cursor.
 
+use annulus_config::settings::{CursorShape, TerminalLayout};
 use annulus_term::snapshot::{Cell, Screen};
 use annulus_ui::gfx::Canvas as _;
 use annulus_ui::gfx::{Color, Font, Point, Rect, Weight};
 use annulus_ui::kit::Ui;
+
+/// Shared bounds for painting, grid sizing and pointer input.
+pub fn viewport(rect: Rect, layout: TerminalLayout) -> Rect {
+    rect.inset(
+        f32::from(layout.padding_x).min(rect.w.max(0.0) / 2.0),
+        f32::from(layout.padding_y).min(rect.h.max(0.0) / 2.0),
+    )
+}
 
 /// The size of one cell for `font`. The width is the font's own advance, unrounded, so a
 /// run of text drawn at once lands exactly where its cells are; the height is snapped to
@@ -40,7 +49,14 @@ fn bg(cell: &Cell) -> Color {
 
 /// Draws `screen` into `rect` with `font`, the cursor as a block when `focused` and as an
 /// outline otherwise.
-pub fn draw(ui: &mut Ui<'_>, rect: Rect, screen: &Screen, font: Font, focused: bool) {
+pub fn draw(
+    ui: &mut Ui<'_>,
+    rect: Rect,
+    screen: &Screen,
+    font: Font,
+    focused: bool,
+    cursor_shape: CursorShape,
+) {
     let background = color([
         screen.background.r,
         screen.background.g,
@@ -109,7 +125,7 @@ pub fn draw(ui: &mut Ui<'_>, rect: Rect, screen: &Screen, font: Font, focused: b
         ui,
         screen,
         font,
-        focused,
+        focused.then_some(cursor_shape),
         screen.cursor.map(|(row, column)| at(row, column)),
         (cell_w, cell_h, fixed),
         background,
@@ -121,7 +137,7 @@ fn draw_cursor(
     ui: &mut Ui<'_>,
     screen: &Screen,
     font: Font,
-    focused: bool,
+    focused: Option<CursorShape>,
     origin: Option<Point>,
     (cell_w, cell_h, fixed): (f32, f32, bool),
     background: Color,
@@ -136,7 +152,24 @@ fn draw_cursor(
             screen.cursor_color.g,
             screen.cursor_color.b,
         ]);
-        if focused {
+        if let Some(shape) = focused {
+            let stroke = 2.0_f32.min(cell_w).min(cell_h);
+            match shape {
+                CursorShape::Beam => {
+                    ui.gfx
+                        .fill_rect(Rect::new(block.x, block.y, stroke, cell_h), 0.0, cursor);
+                    return;
+                }
+                CursorShape::Underline => {
+                    ui.gfx.fill_rect(
+                        Rect::new(block.x, block.b() - stroke, cell_w, stroke),
+                        0.0,
+                        cursor,
+                    );
+                    return;
+                }
+                CursorShape::Block => {}
+            }
             ui.gfx.fill_rect(block, 1.0, cursor);
             if let Some(cell) = screen.rows.get(row).and_then(|cells| cells.get(column))
                 && cell.ch != ' '
@@ -333,7 +366,7 @@ mod tests {
             &mut state,
             area,
         );
-        draw(&mut ui, area, &screen, font, false);
+        draw(&mut ui, area, &screen, font, false, CursorShape::Block);
         let (cell_w, _) = cell_size(&mut ui, font);
         drop(ui);
         let column_of = |x: f32| ((x + 0.01) / cell_w).floor();

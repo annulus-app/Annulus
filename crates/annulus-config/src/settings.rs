@@ -13,6 +13,40 @@ pub const DEFAULT_FONT_SIZE: f32 = 14.0;
 /// Lines of scrollback each terminal keeps unless the user picks another number (F-TERM-004).
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
 
+/// Shape of the focused terminal cursor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CursorShape {
+    /// Fill the whole character cell.
+    #[default]
+    Block,
+    /// Vertical stroke at the start of the cell.
+    Beam,
+    /// Horizontal stroke below the character.
+    Underline,
+}
+
+/// Terminal viewport preferences in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalLayout {
+    /// Space on either side of each pane.
+    pub padding_x: u8,
+    /// Space above and below each pane.
+    pub padding_y: u8,
+    /// Focused cursor shape.
+    pub cursor: CursorShape,
+}
+
+impl Default for TerminalLayout {
+    fn default() -> Self {
+        Self {
+            padding_x: 16,
+            padding_y: 12,
+            cursor: CursorShape::Block,
+        }
+    }
+}
+
 /// This device's settings. Unknown or missing fields take their defaults, so older and
 /// newer files both load.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -33,6 +67,8 @@ pub struct Settings {
     pub terminal_font: Option<String>,
     /// Private imported font files, loaded on a worker at startup.
     pub font_files: Vec<std::path::PathBuf>,
+    /// Padding and cursor appearance for each terminal pane.
+    pub terminal_layout: TerminalLayout,
     /// Terminal font size in points.
     pub font_size: f32,
     /// Lock the vault after this many idle minutes; 0 never locks.
@@ -142,6 +178,7 @@ impl Default for Settings {
             ui_font: None,
             terminal_font: None,
             font_files: Vec::new(),
+            terminal_layout: TerminalLayout::default(),
             font_size: DEFAULT_FONT_SIZE,
             auto_lock_minutes: 15,
             default_profile: None,
@@ -257,6 +294,11 @@ mod tests {
             ui_font: Some("Fira Sans".into()),
             terminal_font: Some("Fira Mono".into()),
             font_files: Vec::new(),
+            terminal_layout: TerminalLayout {
+                padding_x: 4,
+                padding_y: 24,
+                cursor: CursorShape::Beam,
+            },
             font_size: 16.0,
             auto_lock_minutes: 5,
             default_profile: Some("PowerShell 7".into()),

@@ -29,6 +29,7 @@ pub struct FontSettings {
     initialized: bool,
     discover: bool,
     discovered: bool,
+    family_menu: Vec<String>,
     selected: (Option<String>, Option<String>),
     directory: PathBuf,
 }
@@ -129,20 +130,41 @@ impl FontSettings {
         } else {
             "JetBrains Mono (default)"
         };
-        let names: Vec<String> = std::iter::once(default.to_owned())
-            .chain(fonts::families())
-            .collect();
         let preference = if app {
             &mut settings.ui_font
         } else {
             &mut settings.terminal_font
         };
+        let id = Id::new((prefix, "family"));
+        // The popup returns indices into the list it opened with. Discovery can
+        // finish between opening the menu and choosing a family.
+        if !ui.menu_open(id) {
+            let mut names = if app {
+                fonts::families()
+            } else {
+                fonts::terminal_families()
+            };
+            names.sort_by_key(|name| {
+                !matches!(
+                    name.as_str(),
+                    "Fira Sans" | "Fira Mono" | fonts::DEFAULT_MONO
+                )
+            });
+            names.insert(0, default.to_owned());
+            if let Some(name) = preference.as_ref()
+                && !names.contains(name)
+            {
+                names.push(name.clone());
+            }
+            self.family_menu = names;
+        }
+        let names = &self.family_menu;
         let at = preference
             .as_ref()
             .and_then(|name| names.iter().position(|known| known == name))
             .or(Some(0));
         let mut changed = false;
-        if let Some(at) = ui.select(Id::new((prefix, "family")), row, &names, at, default) {
+        if let Some(at) = ui.select(id, row, names, at, default) {
             *preference = (at > 0).then(|| names[at].clone());
             changed = true;
         }

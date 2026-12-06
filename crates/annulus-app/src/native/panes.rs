@@ -2,6 +2,7 @@
 //! dividers that drag, keyboard focus between panes, focus mode (one large pane beside a list
 //! of them all), and broadcast input that types into every pane but those left out.
 
+use annulus_config::settings::TerminalLayout;
 use annulus_config::tokens::space;
 use annulus_platform::window::Waker;
 use annulus_session::Program;
@@ -184,13 +185,13 @@ pub struct Replay {
 
 #[cfg(test)]
 impl Replay {
-    fn draw(&mut self, ui: &mut Ui<'_>, rect: Rect, font: Font, id: Id) {
-        let inner = rect.inset(space::L, space::M);
+    fn draw(&mut self, ui: &mut Ui<'_>, rect: Rect, font: Font, layout: TerminalLayout, id: Id) {
+        let inner = super::terminal::viewport(rect, layout);
         let response = ui.zone(id, inner, Role::Terminal, "Terminal");
         let (columns, rows) = super::terminal::grid_size(ui, inner, font);
         self.emulator.resize(columns, rows);
         let screen = self.emulator.screen();
-        super::terminal::draw(ui, inner, &screen, font, response.focused);
+        super::terminal::draw(ui, inner, &screen, font, response.focused, layout.cursor);
     }
 }
 
@@ -245,13 +246,13 @@ impl Pane {
         &mut self,
         ui: &mut Ui<'_>,
         rect: Rect,
-        style: (Font, &Palette),
+        style: (Font, &Palette, TerminalLayout),
         waker: Option<&Waker>,
         id: Id,
     ) {
         #[cfg(test)]
         if let Some(replay) = &mut self.replay {
-            replay.draw(ui, rect, style.0, id);
+            replay.draw(ui, rect, style.0, style.2, id);
             return;
         }
         self.terminal.draw(ui, rect, style, waker, id);
@@ -786,7 +787,7 @@ impl Panes {
         &mut self,
         ui: &mut Ui<'_>,
         rect: Rect,
-        style: (Font, &Palette),
+        style: (Font, &Palette, TerminalLayout),
         waker: Option<&Waker>,
         pane_id: impl Fn(u64) -> Id,
     ) {
@@ -1004,7 +1005,7 @@ impl Panes {
         &mut self,
         ui: &mut Ui<'_>,
         layout: &Layout,
-        style: (Font, &Palette),
+        style: (Font, &Palette, TerminalLayout),
         waker: Option<&Waker>,
         pane_id: &dyn Fn(u64) -> Id,
     ) {

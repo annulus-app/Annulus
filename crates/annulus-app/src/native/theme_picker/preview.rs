@@ -32,9 +32,9 @@ impl ThemePicker {
             .and_then(|i| SCHEMES.iter().chain(BUILT_INS).nth(i))
             .map_or(
                 if self.selected == 0 {
-                    "Built in · follows your system"
+                    "Built in Â· follows your system"
                 } else {
-                    "Built in · Annulus"
+                    "Built in Â· Annulus"
                 },
                 |scheme| scheme.author,
             );
@@ -73,7 +73,7 @@ impl ThemePicker {
         );
         ui.gfx.text(
             lines,
-            "deploy@web-1  ·  Connected",
+            "deploy@web-1  Â·  Connected",
             SMALL,
             t.text2,
             Align::Start,
@@ -137,7 +137,14 @@ impl ThemePicker {
         });
         terminal.resize(columns, rows.max(4));
         terminal.set_palette(palette);
-        super::super::terminal::draw(ui, inner, &terminal.screen(), font, false);
+        super::super::terminal::draw(
+            ui,
+            inner,
+            &terminal.screen(),
+            font,
+            false,
+            annulus_config::settings::CursorShape::Block,
+        );
         ui.pop_clip();
     }
 }

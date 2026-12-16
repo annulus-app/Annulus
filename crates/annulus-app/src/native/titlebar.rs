@@ -100,7 +100,7 @@ pub fn draw(app: &mut NativeApp, ui: &mut Ui<'_>, bar: Rect) -> Option<WindowAct
         match tab(ui, *slot, at, app, index) {
             TabEvent::Select => {
                 app.active = index;
-                app.focus_active_terminal();
+                app.focus_active_tab();
             }
             TabEvent::Close | TabEvent::Menu(0) => close_tab = Some(index),
             TabEvent::Menu(1) => close_others = Some((app.tabs[index].uid, true)),
@@ -145,7 +145,7 @@ pub fn draw(app: &mut NativeApp, ui: &mut Ui<'_>, bar: Rect) -> Option<WindowAct
         let more = Rect::new(slot.r() + 2.0, slot.y, 30.0, 30.0);
         if let Some(index) = all_tabs(app, ui, more, &tabs, slots.len()) {
             app.active = index;
-            app.focus_active_terminal();
+            app.focus_active_tab();
         }
     }
     if let Some((keep, right_only)) = close_others {

@@ -597,10 +597,9 @@ fn the_lock_screens_tree_names_the_password_fields_but_never_their_text() {
     let mut app = NativeApp::new(None);
     app.lock = crate::native::lock::LockView::new(crate::native::lock::Mode::Setup);
     let mut state = UiState::default();
-    let mut output = step(&mut app, &mut state, &[], 0.0);
-    let mut events = click_on(&output, "Master password (10+ characters)");
-    events.push(Event::Text("correct horse battery".into()));
-    output = step(&mut app, &mut state, &events, 1.0);
+    step(&mut app, &mut state, &[], 0.0);
+    let events = [Event::Text("correct horse battery".into())];
+    let output = step(&mut app, &mut state, &events, 1.0);
     let tree = annulus_ui::access::tree(&output.zones, state.focus(), 1.0, "Annulus");
     assert_eq!(annulus_ui::access::faults(&tree), Vec::<String>::new());
     let (id, field) = tree

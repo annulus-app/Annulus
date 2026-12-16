@@ -229,6 +229,20 @@ fn a_tag_is_deleted_from_every_host_only_after_a_yes() {
 }
 
 #[test]
+fn restoring_local_tabs_leaves_the_locked_vault_ready_for_typing() {
+    let mut app = NativeApp::new(None);
+    app.profiles.clear();
+    app.settings.restore_tabs = true;
+    app.settings.open_tabs = vec![OpenTab::Local("Local".into())];
+    app.restore();
+    let mut state = UiState::default();
+    step(&mut app, &mut state, &[], 0.0);
+    assert_eq!(app.available_tabs().count(), 2);
+    assert_eq!(app.active, 0);
+    assert_eq!(state.focus(), Some(annulus_ui::kit::Id::new("lock.password")));
+}
+
+#[test]
 fn a_locked_vault_allows_local_tabs_and_hides_vault_sessions() {
     let mut app = NativeApp::new(Some(fixture_vault("locked-tabs", true)));
     app.profiles.clear();
@@ -280,7 +294,10 @@ fn a_locked_vault_allows_local_tabs_and_hides_vault_sessions() {
     assert_eq!(app.tabs[app.active].uid, second);
     let output = step(&mut app, &mut state, &click_on(&output, "Vault"), 6.0);
     assert_eq!(app.active, 0);
-    assert!(output.zones.iter().any(|zone| zone.label.contains("password")));
+    let password = Some(annulus_ui::kit::Id::new("lock.password"));
+    assert_eq!(state.focus(), password);
+    step(&mut app, &mut state, &click_on(&output, "Vault"), 6.5);
+    assert_eq!(state.focus(), password, "clicking the active tab refocuses it");
 
     step(&mut app, &mut state, &[chord(shortcuts::NEW_TAB)], 7.0);
     assert_eq!(app.available_tabs().count(), 4);
@@ -338,6 +355,9 @@ fn the_locked_tab_strip_can_open_a_local_terminal_by_keyboard() {
     assert!(matches!(terminal.origin, Some(OpenTab::Local(_))));
     assert_eq!(state.focused_role(), Some(Role::Terminal));
     assert!(app.vault.is_none());
+
+    step(&mut app, &mut state, &[chord(shortcuts::NEXT_TAB)], 61.0);
+    assert_eq!(state.focus(), Some(annulus_ui::kit::Id::new("lock.password")));
 }
 
 #[test]

@@ -588,7 +588,10 @@ impl NativeApp {
     pub fn reopen(&mut self, tabs: &[OpenTab]) {
         for tab in tabs {
             match tab {
-                OpenTab::Local(name) => self.open_profile(Some(name.as_str())),
+                OpenTab::Local(name) => {
+                    let (title, program, origin) = self.local_profile(Some(name));
+                    self.open_terminal(title, program, origin);
+                }
                 OpenTab::Host(id) => self.pending_hosts.push(*id),
             }
         }
@@ -599,6 +602,10 @@ impl NativeApp {
         if self.settings.restore_tabs {
             let tabs = self.settings.open_tabs.clone();
             self.reopen(&tabs);
+            // Restored shells stay behind the lock screen so the password goes to the vault.
+            if self.vault.is_none() {
+                self.active = 0;
+            }
         }
     }
 
@@ -722,12 +729,12 @@ impl NativeApp {
 
     /// Opens the default local shell (Settings, Local shells).
     pub fn open_local(&mut self) {
-        let name = self.settings.default_profile.clone();
-        self.open_profile(name.as_deref());
+        self.opens
+            .push(self.local_profile(self.settings.default_profile.as_deref()));
     }
 
-    /// Opens local shell profile `name`, or the first one found.
-    fn open_profile(&mut self, name: Option<&str>) {
+    /// The local shell profile named `name`, or the first one found.
+    fn local_profile(&self, name: Option<&str>) -> (String, Program, Option<OpenTab>) {
         let profile = name
             .and_then(|name| self.profiles.iter().find(|profile| profile.name == name))
             .or_else(|| self.profiles.first());
@@ -741,8 +748,7 @@ impl NativeApp {
                     },
                 )
             });
-        self.opens
-            .push((title.clone(), program, Some(OpenTab::Local(title))));
+        (title.clone(), program, Some(OpenTab::Local(title)))
     }
 
     /// The tab strip's order, with vault-backed tabs hidden while locked.
@@ -1949,7 +1955,7 @@ impl NativeApp {
     fn tab_switch(&mut self, ui: &Ui<'_>) -> Option<(f32, f32)> {
         let uid = self.tabs.get(self.active).map(|tab| tab.uid);
         if uid != self.front.0 {
-            self.focus_active_terminal();
+            self.focus_active_tab();
             if self.front.0.is_some() && !ui.state.reduce_motion && self.vault.is_some() {
                 let side = if self.active >= self.front.1 {
                     1.0
@@ -1970,13 +1976,14 @@ impl NativeApp {
         Some((Curve::Emphasized.at(share), side))
     }
 
-    /// Returns keyboard focus to the last focused pane of the active terminal tab.
-    fn focus_active_terminal(&mut self) {
-        if let Some(TermView::Live(panes)) = self
-            .tabs
-            .get_mut(self.active)
-            .and_then(|tab| tab.terminal.as_mut())
-        {
+    /// Returns keyboard focus to the lock screen or the terminal's last focused pane.
+    fn focus_active_tab(&mut self) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if tab.kind == TabKind::Vault && self.vault.is_none() {
+            self.lock.refocus();
+        } else if let Some(TermView::Live(panes)) = &mut tab.terminal {
             panes.refocus();
         }
     }

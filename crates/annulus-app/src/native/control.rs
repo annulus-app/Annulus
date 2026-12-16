@@ -810,7 +810,7 @@ impl NativeApp {
         if let Some(call) = elevation.call {
             call.answer(Err(error.into()));
         }
-        self.focus_active_terminal();
+        self.focus_active_tab();
     }
 
     fn move_elevations(&mut self, now: Instant) {

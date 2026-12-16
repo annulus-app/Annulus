@@ -20,6 +20,9 @@ ignore = [
     # NIST-curve suites. Our suite is ristretto255 (curve25519-dalek), so no crypto-bigint
     # arithmetic runs on secrets; the fix exists only in 0.7, which opaque-ke 4.0 cannot use.
     { id = "RUSTSEC-2026-0387", reason = "opaque-ke uses ristretto255, not crypto-bigint curves" },
+    # opaque-ke 4 and voprf 0.5 require dalek 4.1.3. Its AVX-512 backend requires nightly.
+    # rust-toolchain.toml pins stable Rust. Remove this and the bans below when dalek 4 is gone.
+    { id = "RUSTSEC-2026-0620", reason = "dalek 4.1.3 cannot use AVX-512 on our stable toolchain" },
     # Remove once russh-sftp, russh-util and zxcvbn no longer pull in chrono.
     { id = "RUSTSEC-2026-0543", reason = "maintenance advisory for transitive chrono; no patched release" },
 ]
@@ -50,6 +53,11 @@ crate = "annulus-server"
 allow = ["AGPL-3.0-or-later"]
 
 [bans]
+# Limit the RUSTSEC-2026-0620 exception to 4.1.3. The SSH dependencies use 5.1 or newer.
+deny = [
+    { name = "curve25519-dalek", version = ">=1.1.0, <4.1.3" },
+    { name = "curve25519-dalek", version = ">4.1.3, <5.1.0" },
+]
 multiple-versions = "warn"
 wildcards = "deny"
 # Workspace path dependencies have no version, which cargo-deny would count as a wildcard.

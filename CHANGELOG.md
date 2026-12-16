@@ -2,6 +2,27 @@
 
 Notable changes to Annulus, newest first. Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a minor version may change the vault or the sync protocol, and its notes will say how to move across.
 
+## 0.2.1 (2026-12-16)
+
+### Terminal and tabs
+
+- In Settings under Terminal, adjust horizontal and vertical pane padding and choose a block, beam or underline cursor.
+- Choose an installed monospace font or a bundled font at sizes from 8 to 32 pt. The font list stays in place while you pick, even if Annulus finishes finding fonts in the background.
+- Switching tabs puts keyboard focus in the selected tab. Returning to a locked vault focuses the password field so you can type right away.
+
+### Agent access
+
+- When an agent requests `sudo`, enter the password in a dialog over the SSH terminal. Annulus sends it directly to `sudo` in that tab. The agent never receives the password.
+- After a successful SCP upload, Annulus closes the agent's transfer tab once no other copy is running there. Downloads and failed transfers stay visible.
+
+### Dependencies
+
+- Updated SSH cryptography, JSON parsing and URL handling libraries to address published advisories.
+
+### Windows downloads
+
+- The Windows x64 installer, portable client and separate sync server are unsigned.
+
 ## 0.2.0 (2026-11-17)
 
 ### Terminal and SSH
